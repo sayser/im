@@ -367,9 +367,9 @@ function pdf_app_table(array $rows, bool $withZone, bool $withTag): array
         ['label' => 'OS', 'weight' => 7],
         ['label' => 'Internal IP', 'weight' => 11],
         ['label' => 'External IP', 'weight' => 11],
-        ['label' => 'Host', 'weight' => 11],
-        ['label' => 'CV', 'weight' => 5],
-        ['label' => 'URL', 'weight' => 16],
+        ['label' => 'Hypervisor Host', 'weight' => 10],
+        ['label' => 'Labels', 'weight' => 9],
+        ['label' => 'URL', 'weight' => 13],
         ['label' => 'Applications', 'weight' => 10]
     );
     $body = [];
@@ -392,7 +392,7 @@ function pdf_app_table(array $rows, bool $withZone, bool $withTag): array
             (string)($row['internal_ip'] ?? ''),
             (string)($row['external_ip'] ?? ''),
             (string)($row['host'] ?? ''),
-            (int)($row['cv_backup'] ?? 0) === 1 ? 'Yes' : 'No',
+            joined_names($row['labels'] ?? []),
             implode("\n", $urls),
             joined_names($row['applications'] ?? [])
         );
@@ -415,8 +415,9 @@ function pdf_db_table(array $rows, bool $withZone, bool $withTag): array
         $columns,
         ['label' => 'OS', 'weight' => 8],
         ['label' => 'Internal IP', 'weight' => 12],
-        ['label' => 'Host', 'weight' => 12],
-        ['label' => 'CV', 'weight' => 5],
+        ['label' => 'Hypervisor Host', 'weight' => 10],
+        ['label' => 'Labels', 'weight' => 8],
+        ['label' => 'Applications', 'weight' => 9],
         ['label' => 'Redis', 'weight' => 6],
         ['label' => 'APP VMs', 'weight' => 16]
     );
@@ -435,7 +436,8 @@ function pdf_db_table(array $rows, bool $withZone, bool $withTag): array
             (string)($row['os_name'] ?? ''),
             (string)($row['internal_ip'] ?? ''),
             (string)($row['host'] ?? ''),
-            (int)($row['cv_backup'] ?? 0) === 1 ? 'Yes' : 'No',
+            joined_names($row['labels'] ?? []),
+            joined_names($row['applications'] ?? []),
             (int)($row['redis'] ?? 0) === 1 ? 'Yes' : 'No',
             joined_names($row['app_vms'] ?? [])
         );

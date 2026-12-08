@@ -92,7 +92,7 @@ In the PHP 8.3 pool, set `expose_php = Off`, `display_errors = Off`, `log_errors
 | OPs | Add, edit, delete, and decommission inventory |
 | View-only | View, search, filter, and export |
 
-Dropdowns are Environments, Clients, Deployments, Applications, and Operating systems. Client defaults to PT when left unset. OPs pick from those lists. Only an admin can add, rename, retire, or delete the values. Adding an environment creates a tab.
+Dropdowns are Environments, Clients, Deployments, Applications, and Operating systems. Labels are checkboxes on each VM. Client defaults to PT when left unset. OPs pick from those lists. Only an admin can add, rename, retire, or delete the values. Adding an environment creates a tab.
 
 ## Inventory
 
@@ -100,9 +100,9 @@ The inventory page has a tab for each environment. APP VMs and DB VMs in the sam
 
 An APP VM can still link to many DB VMs, one DB VM, or none. A DB VM can serve many APP VMs. Those links are separate from the stack, which is what places the records next to each other.
 
-APP VM fields: VM name, client, environment, deployment, stack, OS, internal IP, external IP, URL, BrotherHood URL, Status Page, applications, notes, troubleshooting, and linked DB VMs. Troubleshooting is stored with the VM and shown on its detail page, not on the inventory card.
+APP VM fields: VM name, client, environment, deployment, stack, OS, internal IP, external IP, hypervisor host, labels, URL, BrotherHood URL, Status Page, applications, notes, troubleshooting, and linked DB VMs. Troubleshooting is stored with the VM and shown on its detail page, not on the inventory card.
 
-DB VM fields: VM name, client, environment, deployment, stack, OS, internal IP, Redis (yes or no), notes, troubleshooting, and linked APP VMs. Troubleshooting is shown on the detail page, not on the inventory card.
+DB VM fields: VM name, client, environment, deployment, stack, OS, internal IP, hypervisor host, labels, applications, Redis (yes or no), notes, troubleshooting, and linked APP VMs. Troubleshooting is shown on the detail page, not on the inventory card.
 
 Preloaded values:
 

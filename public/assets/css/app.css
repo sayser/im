@@ -325,6 +325,36 @@ a.who-name:hover { color: var(--accent); }
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--danger); }
 .field-error { color: #ffb4b4; }
 .field { display: flex; flex-direction: column; gap: 6px; }
+.tag-field { position: relative; }
+.tag-menu {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: #141a16;
+  box-shadow: var(--shadow);
+  max-height: 220px;
+  overflow: auto;
+}
+.tag-option {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.tag-option:hover,
+.tag-option.is-active { background: rgba(214, 255, 74, 0.16); }
 .field > span, legend { font-size: 0.82rem; color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
 form.sheet { max-width: 860px; }

@@ -16,6 +16,7 @@ function app_form_view(string $mode, array $input, array $errors, ?array $vm = n
         'environments' => choices('environment', (int)$input['environment_id']),
         'oses' => choices('os', (int)$input['os_id']),
         'applications' => choices_multi('application', $input['application_ids']),
+        'labels' => choices_multi('label', $input['label_ids']),
         'dbChoices' => vm_choices('db', $input['db_vm_ids']),
     ]);
 }
@@ -34,6 +35,8 @@ function db_form_view(string $mode, array $input, array $errors, ?array $vm = nu
         'stacks' => stacks_catalog(),
         'environments' => choices('environment', (int)$input['environment_id']),
         'oses' => choices('os', (int)$input['os_id']),
+        'applications' => choices_multi('application', $input['application_ids']),
+        'labels' => choices_multi('label', $input['label_ids']),
         'appChoices' => vm_choices('app', $input['app_vm_ids']),
     ]);
 }
@@ -399,7 +402,7 @@ function page_export_app(): void
             $row['internal_ip'],
             (string)($row['external_ip'] ?? ''),
             (string)($row['host'] ?? ''),
-            (int)($row['cv_backup'] ?? 0) === 1 ? 'Yes' : 'No',
+            joined_names($row['labels'] ?? []),
             joined_urls($row['urls'] ?? []),
             (string)($row['brotherhood_url'] ?? ''),
             (string)($row['status_page_url'] ?? ''),
@@ -414,7 +417,7 @@ function page_export_app(): void
     }
     send_csv(
         $lifecycle === 'decommissioned' ? 'app-vms-decommissioned.csv' : 'app-vms.csv',
-        ['VM Name', 'Client', 'Environment', 'Deployment', 'Tag', 'OS', 'Internal IP', 'External IP', 'Host', 'CV backup', 'URL', 'BrotherHood URL', 'Status Page', 'Applications', 'DB VMs', 'Notes', 'Troubleshooting', 'Lifecycle', 'Created', 'Updated'],
+        ['VM Name', 'Client', 'Environment', 'Deployment', 'Tag', 'OS', 'Internal IP', 'External IP', 'Hypervisor Host', 'Labels', 'URL', 'BrotherHood URL', 'Status Page', 'Applications', 'DB VMs', 'Notes', 'Troubleshooting', 'Lifecycle', 'Created', 'Updated'],
         $rows
     );
 }
@@ -436,7 +439,8 @@ function page_export_db(): void
             $row['os_name'],
             $row['internal_ip'],
             (string)($row['host'] ?? ''),
-            (int)($row['cv_backup'] ?? 0) === 1 ? 'Yes' : 'No',
+            joined_names($row['labels'] ?? []),
+            joined_names($row['applications'] ?? []),
             (int)$row['redis'] === 1 ? 'Yes' : 'No',
             joined_names($row['app_vms']),
             (string)($row['notes'] ?? ''),
@@ -448,7 +452,7 @@ function page_export_db(): void
     }
     send_csv(
         $lifecycle === 'decommissioned' ? 'db-vms-decommissioned.csv' : 'db-vms.csv',
-        ['VM Name', 'Client', 'Environment', 'Deployment', 'Tag', 'OS', 'Internal IP', 'Host', 'CV backup', 'Redis', 'APP VMs', 'Notes', 'Troubleshooting', 'Lifecycle', 'Created', 'Updated'],
+        ['VM Name', 'Client', 'Environment', 'Deployment', 'Tag', 'OS', 'Internal IP', 'Hypervisor Host', 'Labels', 'Applications', 'Redis', 'APP VMs', 'Notes', 'Troubleshooting', 'Lifecycle', 'Created', 'Updated'],
         $rows
     );
 }

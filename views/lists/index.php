@@ -1,8 +1,11 @@
-<p class="lede">Admins maintain environment tabs and every dropdown on an inventory record. Adding an environment creates a new tab. OPs and view-only users can only pick from these values.</p>
+<p class="lede">Admins maintain environment tabs, the dropdowns on an inventory record, and the label checkboxes. Adding an environment creates a new tab. OPs and view-only users can only pick from these values.</p>
 <div class="panels">
-  <?php foreach (['zone', 'client', 'environment', 'application', 'os'] as $kind): ?>
+  <?php foreach (['zone', 'client', 'environment', 'application', 'os', 'label'] as $kind): ?>
     <section class="card">
       <h2><?= e(lookup_kind_heading($kind)) ?></h2>
+      <?php if ($kind === 'label'): ?>
+        <p class="muted">Checkboxes on APP and DB VMs, such as a backup job or an agent. Retire a label to keep it on existing VMs and hide it from new ones.</p>
+      <?php endif; ?>
       <form class="inline-add" method="post" action="<?= e(url('/lists')) ?>">
         <?= csrf_field() ?>
         <input type="hidden" name="kind" value="<?= e($kind) ?>">

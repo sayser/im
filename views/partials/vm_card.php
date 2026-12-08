@@ -5,7 +5,6 @@ $marks = $vm['marks'] ?? [];
 $cardClass = 'vm-card ' . $side . ($hit ? ' is-hit' : '') . mark_card_class($marks);
 $href = $side === 'app' ? '/app-vms/' . (int)$vm['id'] : '/db-vms/' . (int)$vm['id'];
 $notes = trim((string)($vm['notes'] ?? ''));
-$cv = (int)($vm['cv_backup'] ?? 0) === 1 ? '<span class="badge yes">Yes</span>' : '<span class="badge no">No</span>';
 ?>
 <a class="<?= e($cardClass) ?>" href="<?= e(url($href)) ?>">
   <div class="vm-head">
@@ -23,17 +22,18 @@ $cv = (int)($vm['cv_backup'] ?? 0) === 1 ? '<span class="badge yes">Yes</span>' 
     <?= fact_line('Tag', (string)($vm['stack_name'] ?? ''), false, false, 'c3') ?>
     <?= fact_line('Internal IP', (string)$vm['internal_ip'], true, false, 'c1') ?>
     <?php if ($side === 'app'): ?>
-      <?= fact_line('Host', (string)($vm['host'] ?? ''), false, false, 'c2') ?>
-      <?= fact_row('CV backup', $cv, false, 'c3') ?>
+      <?= fact_line('Hypervisor Host', (string)($vm['host'] ?? ''), false, false, 'c2') ?>
+      <?= fact_row('Labels', chips($vm['labels'] ?? []), false, 'c3') ?>
       <?= fact_line('External IP', (string)($vm['external_ip'] ?? ''), true, false, 'c1') ?>
       <?= fact_row('Applications', chips($vm['applications'] ?? []), false, 'c2') ?>
       <?= fact_row('DB VMs', linked_names($vm['db_vms'] ?? []), false, 'c3') ?>
     <?php else: ?>
       <?php $redis = (int)$vm['redis'] === 1 ? '<span class="badge yes">Yes</span>' : '<span class="badge no">No</span>'; ?>
-      <?= fact_line('Host', (string)($vm['host'] ?? ''), false, false, 'c2') ?>
-      <?= fact_row('CV backup', $cv, false, 'c3') ?>
+      <?= fact_line('Hypervisor Host', (string)($vm['host'] ?? ''), false, false, 'c2') ?>
+      <?= fact_row('Labels', chips($vm['labels'] ?? []), false, 'c3') ?>
       <?= fact_row('Redis', $redis, false, 'c1') ?>
-      <?= fact_row('APP VMs', linked_names($vm['app_vms'] ?? []), false, 'rest') ?>
+      <?= fact_row('Applications', chips($vm['applications'] ?? []), false, 'c2') ?>
+      <?= fact_row('APP VMs', linked_names($vm['app_vms'] ?? []), false, 'c3') ?>
     <?php endif; ?>
     <?php if ($notes !== ''): ?>
       <?= fact_row('Notes', nl2e($notes), false, 'wide') ?>

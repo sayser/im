@@ -34,9 +34,12 @@
 
   const catalogNode = document.querySelector("#stack-catalog");
   const zoneSelect = document.querySelector("[data-zone-select]");
-  const stackList = document.querySelector("#stack-names");
-  const refillStacks = () => {
-    if (!catalogNode || !zoneSelect || !stackList) return;
+  const tagInput = document.querySelector("[data-tag-input]");
+  const tagMenu = document.querySelector("[data-tag-menu]");
+  let tagActive = -1;
+  let tagSuppress = false;
+  const tagNames = () => {
+    if (!catalogNode || !zoneSelect) return [];
     let data = {};
     try {
       data = JSON.parse(catalogNode.textContent || "{}");
@@ -44,15 +47,89 @@
       data = {};
     }
     const names = Array.isArray(data[zoneSelect.value]) ? data[zoneSelect.value] : [];
-    stackList.replaceChildren();
-    names.forEach((name) => {
-      const option = document.createElement("option");
-      option.value = name;
-      stackList.append(option);
-    });
+    return names.map((name) => String(name));
   };
-  zoneSelect?.addEventListener("change", refillStacks);
-  refillStacks();
+  const hideTags = () => {
+    if (!tagMenu || !tagInput) return;
+    tagMenu.hidden = true;
+    tagMenu.replaceChildren();
+    tagInput.setAttribute("aria-expanded", "false");
+    tagActive = -1;
+  };
+  const paintTags = () => {
+    if (!tagMenu || !tagInput) return;
+    const query = tagInput.value.trim().toLowerCase();
+    tagMenu.replaceChildren();
+    tagActive = -1;
+    if (query === "") {
+      tagMenu.hidden = true;
+      tagInput.setAttribute("aria-expanded", "false");
+      return;
+    }
+    const matches = tagNames().filter((name) => {
+      const lower = name.toLowerCase();
+      return lower.startsWith(query) && lower !== query;
+    }).slice(0, 12);
+    if (matches.length === 0) {
+      tagMenu.hidden = true;
+      tagInput.setAttribute("aria-expanded", "false");
+      return;
+    }
+    matches.forEach((name) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "tag-option";
+      button.textContent = name;
+      button.addEventListener("mousedown", (event) => event.preventDefault());
+      button.addEventListener("click", () => {
+        tagSuppress = true;
+        tagInput.value = name;
+        hideTags();
+        tagInput.focus();
+      });
+      tagMenu.append(button);
+    });
+    tagMenu.hidden = false;
+    tagInput.setAttribute("aria-expanded", "true");
+  };
+  const moveTag = (delta) => {
+    if (!tagMenu || tagMenu.hidden) return;
+    const options = [...tagMenu.querySelectorAll("button")];
+    if (options.length === 0) return;
+    tagActive = (tagActive + delta + options.length) % options.length;
+    options.forEach((option, index) => option.classList.toggle("is-active", index === tagActive));
+  };
+  tagInput?.addEventListener("input", paintTags);
+  tagInput?.addEventListener("focus", () => {
+    if (tagSuppress) {
+      tagSuppress = false;
+      return;
+    }
+    paintTags();
+  });
+  tagInput?.addEventListener("blur", hideTags);
+  tagInput?.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (tagMenu?.hidden) paintTags();
+      moveTag(1);
+    } else if (event.key === "ArrowUp") {
+      if (!tagMenu || tagMenu.hidden) return;
+      event.preventDefault();
+      moveTag(-1);
+    } else if (event.key === "Escape") {
+      hideTags();
+    } else if (event.key === "Enter" && tagMenu && !tagMenu.hidden && tagActive >= 0) {
+      const option = tagMenu.querySelectorAll("button")[tagActive];
+      if (!option) return;
+      event.preventDefault();
+      tagInput.value = option.textContent || "";
+      hideTags();
+    }
+  });
+  zoneSelect?.addEventListener("change", () => {
+    if (document.activeElement === tagInput) paintTags();
+  });
 
   const markPicker = document.querySelector("[data-mark-picker]");
   const markCatalogNode = document.querySelector("#mark-catalog");

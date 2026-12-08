@@ -47,8 +47,10 @@ $action = $mode === 'edit' ? url('/app-vms/' . (int)$vm['id']) : url('/app-vms')
     </label>
     <label class="field">
       <span>Tag</span>
-      <input name="stack_name" list="stack-names" maxlength="190" value="<?= e($input['stack_name']) ?>" placeholder="prod_test"<?= invalid_attr($errors, 'stack_name') ?>>
-      <datalist id="stack-names"></datalist>
+      <div class="tag-field" data-tag-field>
+        <input name="stack_name" data-tag-input maxlength="190" autocomplete="off" aria-autocomplete="list" aria-expanded="false" value="<?= e($input['stack_name']) ?>" placeholder="prod_test"<?= invalid_attr($errors, 'stack_name') ?>>
+        <div class="tag-menu" data-tag-menu hidden></div>
+      </div>
       <small class="hint">Use the same tag on the APP and DB VMs that should appear next to each other. One tag can include many of each. Leave this blank for a VM with no partner.</small>
       <?= field_error($errors, 'stack_name') ?>
     </label>
@@ -68,14 +70,9 @@ $action = $mode === 'edit' ? url('/app-vms/' . (int)$vm['id']) : url('/app-vms')
       <?= field_error($errors, 'external_ip') ?>
     </label>
     <label class="field">
-      <span>Host</span>
+      <span>Hypervisor Host</span>
       <input name="host" maxlength="190" spellcheck="false" value="<?= e($input['host']) ?>"<?= invalid_attr($errors, 'host') ?>>
-      <small class="hint">OpenShift host this VM runs on.</small>
       <?= field_error($errors, 'host') ?>
-    </label>
-    <label class="check">
-      <input type="checkbox" name="cv_backup" value="1"<?= (int)$input['cv_backup'] === 1 ? ' checked' : '' ?>>
-      <span>CV backup</span>
     </label>
     <div class="field span-2" data-url-list>
       <span>URLs</span>
@@ -126,6 +123,23 @@ $action = $mode === 'edit' ? url('/app-vms/' . (int)$vm['id']) : url('/app-vms')
       </div>
     <?php endif; ?>
     <?= field_error($errors, 'application_ids') ?>
+  </fieldset>
+
+  <fieldset class="picks">
+    <legend>Labels</legend>
+    <?php if (!$labels): ?>
+      <p class="muted">No labels yet.<?php if (is_admin()): ?> Add them in <a href="<?= e(url('/lists')) ?>">Field options</a>.<?php endif; ?></p>
+    <?php else: ?>
+      <div class="checks">
+        <?php foreach ($labels as $label): ?>
+          <label class="check">
+            <input type="checkbox" name="label_ids[]" value="<?= (int)$label['id'] ?>"<?= in_array((int)$label['id'], $input['label_ids'], true) ? ' checked' : '' ?>>
+            <span><?= e($label['name']) ?><?= (int)$label['active'] === 1 ? '' : ' (retired)' ?></span>
+          </label>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
+    <?= field_error($errors, 'label_ids') ?>
   </fieldset>
 
   <fieldset class="picks">

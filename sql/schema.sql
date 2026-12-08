@@ -25,7 +25,7 @@ CREATE TABLE users (
 
 CREATE TABLE lookups (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  kind ENUM('client', 'environment', 'application', 'os', 'zone') NOT NULL,
+  kind ENUM('client', 'environment', 'application', 'os', 'zone', 'label') NOT NULL,
   name VARCHAR(120) NOT NULL,
   active TINYINT(1) NOT NULL DEFAULT 1,
   sort_order INT NOT NULL DEFAULT 100,
@@ -60,7 +60,6 @@ CREATE TABLE app_vms (
   internal_ip VARCHAR(45) NOT NULL,
   external_ip VARCHAR(45) NULL,
   host VARCHAR(190) NULL,
-  cv_backup TINYINT(1) NOT NULL DEFAULT 0,
   url VARCHAR(500) NULL,
   brotherhood_url VARCHAR(500) NULL,
   status_page_url VARCHAR(500) NULL,
@@ -87,8 +86,7 @@ CREATE TABLE app_vms (
   CONSTRAINT fk_app_os FOREIGN KEY (os_id) REFERENCES lookups (id),
   CONSTRAINT fk_app_decommissioned_by FOREIGN KEY (decommissioned_by) REFERENCES users (id) ON DELETE SET NULL,
   CONSTRAINT fk_app_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL,
-  CONSTRAINT fk_app_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL,
-  CONSTRAINT chk_app_cv_backup CHECK (cv_backup IN (0, 1))
+  CONSTRAINT fk_app_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE db_vms (
@@ -101,7 +99,6 @@ CREATE TABLE db_vms (
   os_id INT UNSIGNED NOT NULL,
   internal_ip VARCHAR(45) NOT NULL,
   host VARCHAR(190) NULL,
-  cv_backup TINYINT(1) NOT NULL DEFAULT 0,
   redis TINYINT(1) NOT NULL DEFAULT 0,
   notes MEDIUMTEXT NULL,
   troubleshooting MEDIUMTEXT NULL,
@@ -128,8 +125,7 @@ CREATE TABLE db_vms (
   CONSTRAINT fk_db_decommissioned_by FOREIGN KEY (decommissioned_by) REFERENCES users (id) ON DELETE SET NULL,
   CONSTRAINT fk_db_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL,
   CONSTRAINT fk_db_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL,
-  CONSTRAINT chk_db_redis CHECK (redis IN (0, 1)),
-  CONSTRAINT chk_db_cv_backup CHECK (cv_backup IN (0, 1))
+  CONSTRAINT chk_db_redis CHECK (redis IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE app_vm_urls (
@@ -149,6 +145,33 @@ CREATE TABLE app_vm_applications (
   KEY idx_ava_application (application_id),
   CONSTRAINT fk_ava_vm FOREIGN KEY (app_vm_id) REFERENCES app_vms (id) ON DELETE CASCADE,
   CONSTRAINT fk_ava_application FOREIGN KEY (application_id) REFERENCES lookups (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE db_vm_applications (
+  db_vm_id INT UNSIGNED NOT NULL,
+  application_id INT UNSIGNED NOT NULL,
+  PRIMARY KEY (db_vm_id, application_id),
+  KEY idx_dva_application (application_id),
+  CONSTRAINT fk_dva_vm FOREIGN KEY (db_vm_id) REFERENCES db_vms (id) ON DELETE CASCADE,
+  CONSTRAINT fk_dva_application FOREIGN KEY (application_id) REFERENCES lookups (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE app_vm_labels (
+  app_vm_id INT UNSIGNED NOT NULL,
+  label_id INT UNSIGNED NOT NULL,
+  PRIMARY KEY (app_vm_id, label_id),
+  KEY idx_avl_label (label_id),
+  CONSTRAINT fk_avl_vm FOREIGN KEY (app_vm_id) REFERENCES app_vms (id) ON DELETE CASCADE,
+  CONSTRAINT fk_avl_label FOREIGN KEY (label_id) REFERENCES lookups (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE db_vm_labels (
+  db_vm_id INT UNSIGNED NOT NULL,
+  label_id INT UNSIGNED NOT NULL,
+  PRIMARY KEY (db_vm_id, label_id),
+  KEY idx_dvl_label (label_id),
+  CONSTRAINT fk_dvl_vm FOREIGN KEY (db_vm_id) REFERENCES db_vms (id) ON DELETE CASCADE,
+  CONSTRAINT fk_dvl_label FOREIGN KEY (label_id) REFERENCES lookups (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE app_db_links (

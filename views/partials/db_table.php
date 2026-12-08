@@ -7,6 +7,7 @@
         <th>Deployment</th>
         <th>OS</th>
         <th>Internal IP</th>
+        <th>Applications</th>
         <th>Redis</th>
         <th>APP VMs</th>
         <?php if (!empty($restore)): ?><th></th><?php endif; ?>
@@ -20,6 +21,7 @@
           <td><?= env_badge((string)$row['environment_name']) ?></td>
           <td><?= e($row['os_name']) ?></td>
           <td class="mono"><?= e($row['internal_ip']) ?></td>
+          <td><?= chips($row['applications'] ?? []) ?></td>
           <td><?= (int)$row['redis'] === 1 ? '<span class="badge yes">Yes</span>' : '<span class="badge no">No</span>' ?></td>
           <td><?= vm_links($row['app_vms'], 'app') ?></td>
           <?php if (!empty($restore) && can_write()): ?>

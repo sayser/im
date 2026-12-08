@@ -28,7 +28,7 @@ function lookup_names_sorted(array $ids): string
     if (!$ids) {
         return '';
     }
-    return joined_names(db_all('SELECT name FROM lookups WHERE id IN (' . placeholders($ids) . ')', $ids));
+    return joined_names(db_all('SELECT name FROM lookups WHERE id IN (' . placeholders($ids) . ') ORDER BY sort_order, name', $ids));
 }
 
 function vm_names_sorted(string $table, array $ids): string
@@ -178,6 +178,7 @@ function app_where(array $filters, string $lifecycle): array
             [
                 ['sql' => 'EXISTS (SELECT 1 FROM app_vm_urls au WHERE au.app_vm_id = v.id AND ' . like_sql('au.url') . ')', 'binds' => 1],
                 ['sql' => 'EXISTS (SELECT 1 FROM app_vm_applications aa JOIN lookups al ON al.id = aa.application_id WHERE aa.app_vm_id = v.id AND ' . like_sql('al.name') . ')', 'binds' => 1],
+                ['sql' => 'EXISTS (SELECT 1 FROM app_vm_labels lb JOIN lookups ln ON ln.id = lb.label_id WHERE lb.app_vm_id = v.id AND ' . like_sql('ln.name') . ')', 'binds' => 1],
                 ['sql' => 'EXISTS (SELECT 1 FROM app_db_links l JOIN db_vms d ON d.id = l.db_vm_id WHERE l.app_vm_id = v.id AND (' . like_sql('d.name') . ' OR ' . like_sql('d.internal_ip') . '))', 'binds' => 2],
             ],
             $filters['q'],
@@ -212,6 +213,8 @@ function db_where(array $filters, string $lifecycle): array
             $params,
             ['v.name', 'v.host', 'v.notes', 'v.troubleshooting', 'c.name', 'e.name', 'o.name', 'z.name', 's.name'],
             [
+                ['sql' => 'EXISTS (SELECT 1 FROM db_vm_applications da JOIN lookups al ON al.id = da.application_id WHERE da.db_vm_id = v.id AND ' . like_sql('al.name') . ')', 'binds' => 1],
+                ['sql' => 'EXISTS (SELECT 1 FROM db_vm_labels lb JOIN lookups ln ON ln.id = lb.label_id WHERE lb.db_vm_id = v.id AND ' . like_sql('ln.name') . ')', 'binds' => 1],
                 ['sql' => 'EXISTS (SELECT 1 FROM app_db_links l JOIN app_vms a ON a.id = l.app_vm_id WHERE l.db_vm_id = v.id AND (' . like_sql('a.name') . ' OR ' . like_sql('a.internal_ip') . '))', 'binds' => 2],
             ],
             $filters['q'],
@@ -245,6 +248,15 @@ function hydrate_app_rows(array $rows): array
          ORDER BY l.sort_order, l.name',
         $ids
     );
+    $labels = children_by_owner(
+        $ids,
+        'SELECT lb.app_vm_id AS owner_id, l.id, l.name
+         FROM app_vm_labels lb
+         JOIN lookups l ON l.id = lb.label_id
+         WHERE lb.app_vm_id IN (' . $marks . ')
+         ORDER BY l.sort_order, l.name',
+        $ids
+    );
     $dbs = children_by_owner(
         $ids,
         'SELECT l.app_vm_id AS owner_id, d.id, d.name, d.internal_ip, d.lifecycle, c.name AS client_name
@@ -265,6 +277,7 @@ function hydrate_app_rows(array $rows): array
         $rows[$i]['urls'] = $stored;
         $rows[$i]['url'] = $stored[0] ?? '';
         $rows[$i]['applications'] = $apps[$id] ?? [];
+        $rows[$i]['labels'] = $labels[$id] ?? [];
         $rows[$i]['db_vms'] = $dbs[$id] ?? [];
     }
     return attach_open_marks($rows, 'app');
@@ -276,13 +289,32 @@ function hydrate_db_rows(array $rows): array
         return [];
     }
     $ids = array_map(static fn(array $row): int => (int)$row['id'], $rows);
+    $mark = placeholders($ids);
+    $applications = children_by_owner(
+        $ids,
+        'SELECT da.db_vm_id AS owner_id, l.id, l.name
+         FROM db_vm_applications da
+         JOIN lookups l ON l.id = da.application_id
+         WHERE da.db_vm_id IN (' . $mark . ')
+         ORDER BY l.sort_order, l.name',
+        $ids
+    );
+    $labels = children_by_owner(
+        $ids,
+        'SELECT lb.db_vm_id AS owner_id, l.id, l.name
+         FROM db_vm_labels lb
+         JOIN lookups l ON l.id = lb.label_id
+         WHERE lb.db_vm_id IN (' . $mark . ')
+         ORDER BY l.sort_order, l.name',
+        $ids
+    );
     $apps = children_by_owner(
         $ids,
         'SELECT l.db_vm_id AS owner_id, a.id, a.name, a.internal_ip, a.lifecycle, c.name AS client_name
          FROM app_db_links l
          JOIN app_vms a ON a.id = l.app_vm_id
          JOIN lookups c ON c.id = a.client_id
-         WHERE l.db_vm_id IN (' . placeholders($ids) . ')
+         WHERE l.db_vm_id IN (' . $mark . ')
          ORDER BY a.name, a.id',
         $ids
     );
@@ -290,6 +322,8 @@ function hydrate_db_rows(array $rows): array
         $id = (int)$row['id'];
         $rows[$i]['id'] = $id;
         $rows[$i]['redis'] = (int)$row['redis'];
+        $rows[$i]['applications'] = $applications[$id] ?? [];
+        $rows[$i]['labels'] = $labels[$id] ?? [];
         $rows[$i]['app_vms'] = $apps[$id] ?? [];
     }
     return attach_open_marks($rows, 'db');
@@ -303,7 +337,7 @@ function app_vm_list(array $filters, string $lifecycle, bool $all = false): arra
     [$page, $pages, $offset] = paginate($total, (int)$filters['page'], 25);
     $limit = $all ? '' : ' LIMIT 25 OFFSET ' . (int)$offset;
     $rows = db_all(
-        'SELECT v.id, v.name, v.internal_ip, v.external_ip, v.host, v.cv_backup, v.url, v.brotherhood_url, v.status_page_url,
+        'SELECT v.id, v.name, v.internal_ip, v.external_ip, v.host, v.url, v.brotherhood_url, v.status_page_url,
                 v.notes, v.troubleshooting, v.lifecycle, v.created_at, v.updated_at, v.client_id, v.environment_id, v.zone_id, v.stack_id, v.os_id,
                 c.name AS client_name, e.name AS environment_name, o.name AS os_name,
                 z.name AS zone_name, s.name AS stack_name '
@@ -321,7 +355,7 @@ function db_vm_list(array $filters, string $lifecycle, bool $all = false): array
     [$page, $pages, $offset] = paginate($total, (int)$filters['page'], 25);
     $limit = $all ? '' : ' LIMIT 25 OFFSET ' . (int)$offset;
     $rows = db_all(
-        'SELECT v.id, v.name, v.internal_ip, v.host, v.cv_backup, v.redis, v.notes, v.troubleshooting, v.lifecycle, v.created_at, v.updated_at,
+        'SELECT v.id, v.name, v.internal_ip, v.host, v.redis, v.notes, v.troubleshooting, v.lifecycle, v.created_at, v.updated_at,
                 v.client_id, v.environment_id, v.zone_id, v.stack_id, v.os_id,
                 c.name AS client_name, e.name AS environment_name, o.name AS os_name,
                 z.name AS zone_name, s.name AS stack_name '
@@ -390,8 +424,8 @@ function app_snapshot(array $vm): array
         'OS' => (string)$vm['os_name'],
         'Internal IP' => (string)$vm['internal_ip'],
         'External IP' => (string)($vm['external_ip'] ?? ''),
-        'Host' => (string)($vm['host'] ?? ''),
-        'CV backup' => (int)($vm['cv_backup'] ?? 0) === 1 ? 'Yes' : 'No',
+        'Hypervisor Host' => (string)($vm['host'] ?? ''),
+        'Labels' => joined_names($vm['labels'] ?? []),
         'URL' => joined_urls($vm['urls'] ?? []),
         'BrotherHood URL' => (string)($vm['brotherhood_url'] ?? ''),
         'Status Page' => (string)($vm['status_page_url'] ?? ''),
@@ -413,8 +447,8 @@ function app_snapshot_input(array $in): array
         'OS' => lookup_display((int)$in['os_id']),
         'Internal IP' => (string)$in['internal_ip'],
         'External IP' => (string)$in['external_ip'],
-        'Host' => (string)$in['host'],
-        'CV backup' => (int)$in['cv_backup'] === 1 ? 'Yes' : 'No',
+        'Hypervisor Host' => (string)$in['host'],
+        'Labels' => lookup_names_sorted($in['label_ids']),
         'URL' => joined_urls($in['urls'] ?? []),
         'BrotherHood URL' => (string)$in['brotherhood_url'],
         'Status Page' => (string)$in['status_page_url'],
@@ -435,8 +469,9 @@ function db_snapshot(array $vm): array
         'Tag' => (string)($vm['stack_name'] ?? ''),
         'OS' => (string)$vm['os_name'],
         'Internal IP' => (string)$vm['internal_ip'],
-        'Host' => (string)($vm['host'] ?? ''),
-        'CV backup' => (int)($vm['cv_backup'] ?? 0) === 1 ? 'Yes' : 'No',
+        'Hypervisor Host' => (string)($vm['host'] ?? ''),
+        'Labels' => joined_names($vm['labels'] ?? []),
+        'Applications' => joined_names($vm['applications'] ?? []),
         'Redis' => (int)$vm['redis'] === 1 ? 'Yes' : 'No',
         'APP VMs' => joined_names($vm['app_vms'] ?? []),
         'Notes' => (string)($vm['notes'] ?? ''),
@@ -454,8 +489,9 @@ function db_snapshot_input(array $in): array
         'Tag' => (string)$in['stack_name'],
         'OS' => lookup_display((int)$in['os_id']),
         'Internal IP' => (string)$in['internal_ip'],
-        'Host' => (string)$in['host'],
-        'CV backup' => (int)$in['cv_backup'] === 1 ? 'Yes' : 'No',
+        'Hypervisor Host' => (string)$in['host'],
+        'Labels' => lookup_names_sorted($in['label_ids']),
+        'Applications' => lookup_names_sorted($in['application_ids']),
         'Redis' => ($in['redis'] ?? '') === '1' ? 'Yes' : 'No',
         'APP VMs' => vm_names_sorted('app_vms', $in['app_vm_ids']),
         'Notes' => (string)$in['notes'],
@@ -627,15 +663,15 @@ function invalid_host(string $host): ?string
         return 'Use 190 characters or fewer.';
     }
     if (preg_match('/[\x00-\x1f]/', $host) === 1) {
-        return 'Enter a host name.';
+        return 'Remove control characters from this value.';
     }
     return null;
 }
 
-function applications_problem(array $ids, array $previousIds): ?string
+function applications_problem(array $ids, array $previousIds, bool $required = true): ?string
 {
     if (!$ids) {
-        return 'Select at least one application.';
+        return $required ? 'Select at least one application.' : null;
     }
     if (count($ids) > 30) {
         return 'Select 30 or fewer applications.';
@@ -644,6 +680,23 @@ function applications_problem(array $ids, array $previousIds): ?string
         $previous = in_array((int)$id, $previousIds, true) ? (int)$id : 0;
         if (!lookup_selectable('application', (int)$id, $previous)) {
             return 'One of the selected applications is no longer available.';
+        }
+    }
+    return null;
+}
+
+function labels_problem(array $ids, array $previousIds): ?string
+{
+    if (!$ids) {
+        return null;
+    }
+    if (count($ids) > 30) {
+        return 'Select 30 or fewer labels.';
+    }
+    foreach ($ids as $id) {
+        $previous = in_array((int)$id, $previousIds, true) ? (int)$id : 0;
+        if (!lookup_selectable('label', (int)$id, $previous)) {
+            return 'One of the selected labels is no longer available.';
         }
     }
     return null;
@@ -693,7 +746,6 @@ function app_input_blank(): array
         'internal_ip' => '',
         'external_ip' => '',
         'host' => '',
-        'cv_backup' => 0,
         'url' => '',
         'urls' => [],
         'brotherhood_url' => '',
@@ -701,6 +753,7 @@ function app_input_blank(): array
         'notes' => '',
         'troubleshooting' => '',
         'application_ids' => [],
+        'label_ids' => [],
         'db_vm_ids' => [],
     ];
 }
@@ -717,7 +770,6 @@ function app_input_from_vm(array $vm): array
         'internal_ip' => (string)$vm['internal_ip'],
         'external_ip' => (string)($vm['external_ip'] ?? ''),
         'host' => (string)($vm['host'] ?? ''),
-        'cv_backup' => (int)($vm['cv_backup'] ?? 0),
         'url' => (string)($vm['url'] ?? ''),
         'urls' => array_values($vm['urls'] ?? []),
         'brotherhood_url' => (string)($vm['brotherhood_url'] ?? ''),
@@ -725,6 +777,7 @@ function app_input_from_vm(array $vm): array
         'notes' => (string)($vm['notes'] ?? ''),
         'troubleshooting' => (string)($vm['troubleshooting'] ?? ''),
         'application_ids' => array_map(static fn(array $row): int => (int)$row['id'], $vm['applications'] ?? []),
+        'label_ids' => array_map(static fn(array $row): int => (int)$row['id'], $vm['labels'] ?? []),
         'db_vm_ids' => array_map(static fn(array $row): int => (int)$row['id'], $vm['db_vms'] ?? []),
     ];
 }
@@ -741,7 +794,6 @@ function normalize_app_post(): array
         'internal_ip' => clean_line((string)($_POST['internal_ip'] ?? '')),
         'external_ip' => clean_line((string)($_POST['external_ip'] ?? '')),
         'host' => clean_line((string)($_POST['host'] ?? '')),
-        'cv_backup' => isset($_POST['cv_backup']) ? 1 : 0,
         'urls' => posted_urls(),
         'url' => '',
         'brotherhood_url' => clean_line((string)($_POST['brotherhood_url'] ?? '')),
@@ -749,6 +801,7 @@ function normalize_app_post(): array
         'notes' => clean_multiline((string)($_POST['notes'] ?? '')),
         'troubleshooting' => clean_multiline((string)($_POST['troubleshooting'] ?? '')),
         'application_ids' => posted_ids('application_ids'),
+        'label_ids' => posted_ids('label_ids'),
         'db_vm_ids' => posted_ids('db_vm_ids'),
     ];
 }
@@ -761,6 +814,7 @@ function validate_app(array $in, ?array $existing): array
     $prevEnv = $existing ? (int)$existing['environment_id'] : 0;
     $prevOs = $existing ? (int)$existing['os_id'] : 0;
     $prevApps = $existing ? array_map(static fn(array $row): int => (int)$row['id'], $existing['applications'] ?? []) : [];
+    $prevLabels = $existing ? array_map(static fn(array $row): int => (int)$row['id'], $existing['labels'] ?? []) : [];
 
     if ($in['name'] === '') {
         $errors['name'] = 'Enter a name.';
@@ -816,6 +870,9 @@ function validate_app(array $in, ?array $existing): array
     if ($message = applications_problem($in['application_ids'], $prevApps)) {
         $errors['application_ids'] = $message;
     }
+    if ($message = labels_problem($in['label_ids'], $prevLabels)) {
+        $errors['label_ids'] = $message;
+    }
     if ($message = vm_ids_problem('db_vms', $in['db_vm_ids'], (int)$in['zone_id'])) {
         $errors['db_vm_ids'] = $message;
     }
@@ -838,10 +895,11 @@ function db_input_blank(): array
         'os_id' => 0,
         'internal_ip' => '',
         'host' => '',
-        'cv_backup' => 0,
         'redis' => '0',
         'notes' => '',
         'troubleshooting' => '',
+        'application_ids' => [],
+        'label_ids' => [],
         'app_vm_ids' => [],
     ];
 }
@@ -857,10 +915,11 @@ function db_input_from_vm(array $vm): array
         'os_id' => (int)$vm['os_id'],
         'internal_ip' => (string)$vm['internal_ip'],
         'host' => (string)($vm['host'] ?? ''),
-        'cv_backup' => (int)($vm['cv_backup'] ?? 0),
         'redis' => (int)$vm['redis'] === 1 ? '1' : '0',
         'notes' => (string)($vm['notes'] ?? ''),
         'troubleshooting' => (string)($vm['troubleshooting'] ?? ''),
+        'application_ids' => array_map(static fn(array $row): int => (int)$row['id'], $vm['applications'] ?? []),
+        'label_ids' => array_map(static fn(array $row): int => (int)$row['id'], $vm['labels'] ?? []),
         'app_vm_ids' => array_map(static fn(array $row): int => (int)$row['id'], $vm['app_vms'] ?? []),
     ];
 }
@@ -877,10 +936,11 @@ function normalize_db_post(): array
         'os_id' => (int)($_POST['os_id'] ?? 0),
         'internal_ip' => clean_line((string)($_POST['internal_ip'] ?? '')),
         'host' => clean_line((string)($_POST['host'] ?? '')),
-        'cv_backup' => isset($_POST['cv_backup']) ? 1 : 0,
         'redis' => in_array($redis, ['0', '1'], true) ? $redis : '',
         'notes' => clean_multiline((string)($_POST['notes'] ?? '')),
         'troubleshooting' => clean_multiline((string)($_POST['troubleshooting'] ?? '')),
+        'application_ids' => posted_ids('application_ids'),
+        'label_ids' => posted_ids('label_ids'),
         'app_vm_ids' => posted_ids('app_vm_ids'),
     ];
 }
@@ -892,6 +952,8 @@ function validate_db(array $in, ?array $existing): array
     $prevZone = $existing ? (int)$existing['zone_id'] : 0;
     $prevEnv = $existing ? (int)$existing['environment_id'] : 0;
     $prevOs = $existing ? (int)$existing['os_id'] : 0;
+    $prevApps = $existing ? array_map(static fn(array $row): int => (int)$row['id'], $existing['applications'] ?? []) : [];
+    $prevLabels = $existing ? array_map(static fn(array $row): int => (int)$row['id'], $existing['labels'] ?? []) : [];
     if ($in['name'] === '') {
         $errors['name'] = 'Enter a name.';
     } elseif (mb_strlen($in['name']) > 190) {
@@ -926,6 +988,12 @@ function validate_db(array $in, ?array $existing): array
     }
     if (mb_strlen((string)$in['troubleshooting']) > 20000) {
         $errors['troubleshooting'] = 'Troubleshooting is too long.';
+    }
+    if ($message = applications_problem($in['application_ids'], $prevApps, false)) {
+        $errors['application_ids'] = $message;
+    }
+    if ($message = labels_problem($in['label_ids'], $prevLabels)) {
+        $errors['label_ids'] = $message;
     }
     if ($message = vm_ids_problem('app_vms', $in['app_vm_ids'], (int)$in['zone_id'])) {
         $errors['app_vm_ids'] = $message;
@@ -983,6 +1051,29 @@ function replace_app_applications(int $appId, array $ids): void
     }
 }
 
+function replace_db_applications(int $dbId, array $ids): void
+{
+    db_exec('DELETE FROM db_vm_applications WHERE db_vm_id = ?', [$dbId]);
+    foreach ($ids as $applicationId) {
+        db_exec('INSERT INTO db_vm_applications (db_vm_id, application_id) VALUES (?, ?)', [$dbId, (int)$applicationId]);
+    }
+}
+
+function replace_vm_labels(string $side, int $vmId, array $ids): void
+{
+    if ($side === 'app') {
+        db_exec('DELETE FROM app_vm_labels WHERE app_vm_id = ?', [$vmId]);
+        foreach ($ids as $labelId) {
+            db_exec('INSERT INTO app_vm_labels (app_vm_id, label_id) VALUES (?, ?)', [$vmId, (int)$labelId]);
+        }
+        return;
+    }
+    db_exec('DELETE FROM db_vm_labels WHERE db_vm_id = ?', [$vmId]);
+    foreach ($ids as $labelId) {
+        db_exec('INSERT INTO db_vm_labels (db_vm_id, label_id) VALUES (?, ?)', [$vmId, (int)$labelId]);
+    }
+}
+
 function replace_links_for_app(int $appId, array $dbIds): void
 {
     db_exec('DELETE FROM app_db_links WHERE app_vm_id = ?', [$appId]);
@@ -1021,11 +1112,11 @@ function save_app_vm(?int $id, array $in): array
         if ($creating) {
             $stackId = stack_id_for((int)$in['zone_id'], (string)$in['stack_name'], $actor);
             $id = db_insert(
-                'INSERT INTO app_vms (name, client_id, environment_id, zone_id, stack_id, os_id, internal_ip, external_ip, host, cv_backup, url, brotherhood_url, status_page_url, notes, troubleshooting, created_by, updated_by)
-                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                'INSERT INTO app_vms (name, client_id, environment_id, zone_id, stack_id, os_id, internal_ip, external_ip, host, url, brotherhood_url, status_page_url, notes, troubleshooting, created_by, updated_by)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 [
                     $in['name'], $in['client_id'], $in['environment_id'], $in['zone_id'], $stackId, $in['os_id'], $in['internal_ip'],
-                    null_if_blank($in['external_ip']), null_if_blank($in['host']), (int)$in['cv_backup'], null_if_blank($in['url']), null_if_blank($in['brotherhood_url']),
+                    null_if_blank($in['external_ip']), null_if_blank($in['host']), null_if_blank($in['url']), null_if_blank($in['brotherhood_url']),
                     null_if_blank($in['status_page_url']), null_if_blank($in['notes']), null_if_blank($in['troubleshooting']), $actor, $actor,
                 ]
             );
@@ -1036,10 +1127,10 @@ function save_app_vm(?int $id, array $in): array
             $before = app_snapshot($existing);
             $stackId = stack_id_for((int)$in['zone_id'], (string)$in['stack_name'], $actor);
             db_exec(
-                'UPDATE app_vms SET name=?, client_id=?, environment_id=?, zone_id=?, stack_id=?, os_id=?, internal_ip=?, external_ip=?, host=?, cv_backup=?, url=?, brotherhood_url=?, status_page_url=?, notes=?, troubleshooting=?, updated_by=? WHERE id=?',
+                'UPDATE app_vms SET name=?, client_id=?, environment_id=?, zone_id=?, stack_id=?, os_id=?, internal_ip=?, external_ip=?, host=?, url=?, brotherhood_url=?, status_page_url=?, notes=?, troubleshooting=?, updated_by=? WHERE id=?',
                 [
                     $in['name'], $in['client_id'], $in['environment_id'], $in['zone_id'], $stackId, $in['os_id'], $in['internal_ip'],
-                    null_if_blank($in['external_ip']), null_if_blank($in['host']), (int)$in['cv_backup'], null_if_blank($in['url']), null_if_blank($in['brotherhood_url']),
+                    null_if_blank($in['external_ip']), null_if_blank($in['host']), null_if_blank($in['url']), null_if_blank($in['brotherhood_url']),
                     null_if_blank($in['status_page_url']), null_if_blank($in['notes']), null_if_blank($in['troubleshooting']), $actor, $id,
                 ]
             );
@@ -1049,6 +1140,7 @@ function save_app_vm(?int $id, array $in): array
         }
         replace_app_urls((int)$id, $in['urls']);
         replace_app_applications((int)$id, $in['application_ids']);
+        replace_vm_labels('app', (int)$id, $in['label_ids']);
         replace_links_for_app((int)$id, $in['db_vm_ids']);
         $changes = snapshot_changes($before, $after, $creating);
         if ($changes) {
@@ -1081,10 +1173,10 @@ function save_db_vm(?int $id, array $in): array
         if ($creating) {
             $stackId = stack_id_for((int)$in['zone_id'], (string)$in['stack_name'], $actor);
             $id = db_insert(
-                'INSERT INTO db_vms (name, client_id, environment_id, zone_id, stack_id, os_id, internal_ip, host, cv_backup, redis, notes, troubleshooting, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                'INSERT INTO db_vms (name, client_id, environment_id, zone_id, stack_id, os_id, internal_ip, host, redis, notes, troubleshooting, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 [
                     $in['name'], $in['client_id'], $in['environment_id'], $in['zone_id'], $stackId, $in['os_id'], $in['internal_ip'],
-                    null_if_blank($in['host']), (int)$in['cv_backup'], $in['redis'] === '1' ? 1 : 0, null_if_blank($in['notes']), null_if_blank($in['troubleshooting']), $actor, $actor,
+                    null_if_blank($in['host']), $in['redis'] === '1' ? 1 : 0, null_if_blank($in['notes']), null_if_blank($in['troubleshooting']), $actor, $actor,
                 ]
             );
             $auditAction = 'db_vm.create';
@@ -1094,16 +1186,18 @@ function save_db_vm(?int $id, array $in): array
             $before = db_snapshot($existing);
             $stackId = stack_id_for((int)$in['zone_id'], (string)$in['stack_name'], $actor);
             db_exec(
-                'UPDATE db_vms SET name=?, client_id=?, environment_id=?, zone_id=?, stack_id=?, os_id=?, internal_ip=?, host=?, cv_backup=?, redis=?, notes=?, troubleshooting=?, updated_by=? WHERE id=?',
+                'UPDATE db_vms SET name=?, client_id=?, environment_id=?, zone_id=?, stack_id=?, os_id=?, internal_ip=?, host=?, redis=?, notes=?, troubleshooting=?, updated_by=? WHERE id=?',
                 [
                     $in['name'], $in['client_id'], $in['environment_id'], $in['zone_id'], $stackId, $in['os_id'], $in['internal_ip'],
-                    null_if_blank($in['host']), (int)$in['cv_backup'], $in['redis'] === '1' ? 1 : 0, null_if_blank($in['notes']), null_if_blank($in['troubleshooting']), $actor, $id,
+                    null_if_blank($in['host']), $in['redis'] === '1' ? 1 : 0, null_if_blank($in['notes']), null_if_blank($in['troubleshooting']), $actor, $id,
                 ]
             );
             $auditAction = 'db_vm.update';
             $summary = 'Updated DB VM ' . $in['name'];
             $historyAction = 'update';
         }
+        replace_db_applications((int)$id, $in['application_ids']);
+        replace_vm_labels('db', (int)$id, $in['label_ids']);
         replace_links_for_db((int)$id, $in['app_vm_ids']);
         $changes = snapshot_changes($before, $after, $creating);
         if ($changes) {
@@ -1195,6 +1289,7 @@ function lookup_kind_label(string $kind): string
         'zone' => 'environment',
         'environment' => 'deployment',
         'application' => 'application',
+        'label' => 'label',
         'os' => 'OS',
         default => $kind,
     };
@@ -1207,6 +1302,7 @@ function lookup_kind_heading(string $kind): string
         'zone' => 'Environments',
         'environment' => 'Deployments',
         'application' => 'Applications',
+        'label' => 'Labels',
         'os' => 'Operating systems',
         default => $kind,
     };
@@ -1246,6 +1342,10 @@ function lookup_usage_map(string $kind): array
         $add('SELECT os_id AS id, COUNT(*) AS c FROM db_vms GROUP BY os_id');
     } elseif ($kind === 'application') {
         $add('SELECT application_id AS id, COUNT(*) AS c FROM app_vm_applications GROUP BY application_id');
+        $add('SELECT application_id AS id, COUNT(*) AS c FROM db_vm_applications GROUP BY application_id');
+    } elseif ($kind === 'label') {
+        $add('SELECT label_id AS id, COUNT(*) AS c FROM app_vm_labels GROUP BY label_id');
+        $add('SELECT label_id AS id, COUNT(*) AS c FROM db_vm_labels GROUP BY label_id');
     }
     return $map;
 }
@@ -1253,7 +1353,7 @@ function lookup_usage_map(string $kind): array
 function lookups_admin(): array
 {
     $out = [];
-    foreach (['zone', 'client', 'environment', 'application', 'os'] as $kind) {
+    foreach (['zone', 'client', 'environment', 'application', 'os', 'label'] as $kind) {
         $rows = db_all(
             'SELECT id, kind, name, active, sort_order FROM lookups WHERE kind = ? ORDER BY active DESC, sort_order, name',
             [$kind]
@@ -1272,7 +1372,7 @@ function lookups_admin(): array
 
 function lookup_create(string $kind, string $name): ?string
 {
-    if (!in_array($kind, ['client', 'zone', 'environment', 'application', 'os'], true)) {
+    if (!in_array($kind, ['client', 'zone', 'environment', 'application', 'os', 'label'], true)) {
         return 'That list is not available.';
     }
     if ($message = invalid_lookup_name($name)) {
@@ -1592,7 +1692,7 @@ function board_rows(string $which, string $where, array $params): array
 {
     if ($which === 'app') {
         $rows = db_all(
-            'SELECT v.id, v.name, v.internal_ip, v.external_ip, v.host, v.cv_backup, v.url, v.brotherhood_url, v.status_page_url,
+            'SELECT v.id, v.name, v.internal_ip, v.external_ip, v.host, v.url, v.brotherhood_url, v.status_page_url,
                     v.notes, v.lifecycle, v.zone_id, v.stack_id,
                     c.name AS client_name, e.name AS environment_name, o.name AS os_name,
                     z.name AS zone_name, z.sort_order AS zone_sort, s.name AS stack_name '
@@ -1602,7 +1702,7 @@ function board_rows(string $which, string $where, array $params): array
         return hydrate_app_rows($rows);
     }
     $rows = db_all(
-        'SELECT v.id, v.name, v.internal_ip, v.host, v.cv_backup, v.redis, v.notes, v.lifecycle, v.zone_id, v.stack_id,
+        'SELECT v.id, v.name, v.internal_ip, v.host, v.redis, v.notes, v.lifecycle, v.zone_id, v.stack_id,
                 c.name AS client_name, e.name AS environment_name, o.name AS os_name,
                 z.name AS zone_name, z.sort_order AS zone_sort, s.name AS stack_name '
         . db_from_sql() . ' WHERE ' . $where . ' ORDER BY v.name, v.id',
